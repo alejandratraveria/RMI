@@ -101,13 +101,13 @@ fn build_models_from<T: TrainingKey>(data: &RMITrainingData<T>,
 pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
                                       layer1_model: &str, layer2_model: &str,
                                       num_leaf_models: u64) -> TrainedRMI {
-    validate(&[String::from(layer1_model), String::from(layer2_model)]);
+    validate(&[String::from("two_segment_linear"), String::from(layer2_model)]);
 
     let num_rows = md_container.len();
 
-    trace!("Training top-level {} model layer", layer1_model);
+    trace!("Training top-level {} model layer", "two_segment_linear");
     md_container.set_scale(num_leaf_models as f64 / num_rows as f64);
-    let top_model = train_model(layer1_model, &md_container);
+    let top_model = train_model("two_segment_linear", &md_container);
 
     // Check monotonicity if in debug mode
     #[cfg(debug_assertions)]
@@ -117,7 +117,7 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
             let prediction = top_model.predict_to_int(&x);
             debug_assert!(prediction >= last_pred,
                           "Top model {} was non-monotonic on input {:?}",
-                          layer1_model, x);
+                          "two_segment_linear", x);
             last_pred = prediction;
         }
         trace!("Top model was monotonic.");
@@ -262,7 +262,55 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
         trace!("Of {} models, {} needed large lower bound corrections.",
               num_leaf_models, large_corrections);
     }
-                        
+    
+    // ======================================================================
+    //  EXPORT: Distribution of keys per L1 leaf and per L0 segment
+    // ======================================================================
+
+    // 1) Preparar contadores
+    let mut leaf_key_count = vec![0u64; num_leaf_models as usize];
+    let mut parent_segment_count = vec![0u64; 2]; // 0 = left, 1 = right
+
+    // Parámetros del modelo padre (TwoSegmentLinear)
+    let params = top_model.params();
+    let split_x = params[0].as_float();
+
+    // 2) Recorrer todas las keys para contar
+    for (x, _y) in md_container.iter_model_input() {
+        let xf = x.as_float();
+
+        // --- detectar segmento del L0 ---
+        let parent_id = if xf <= split_x { 0 } else { 1 };
+        parent_segment_count[parent_id] += 1;
+
+        // --- predecir hoja exacta igual que RMI ---
+        let leaf_idx = top_model.predict_to_int(&x);
+        let leaf_idx = u64::min(num_leaf_models - 1, leaf_idx) as usize;
+        leaf_key_count[leaf_idx] += 1;
+    }
+
+    // 3) Exportar a CSV
+    use std::fs::File;
+    use std::io::Write;
+
+    let mut file = File::create("rmi_key_distribution.csv")
+        .expect("Cannot write distribution CSV");
+
+    writeln!(file, "leaf_id,keys").unwrap();
+    for i in 0..leaf_key_count.len() {
+        writeln!(file, "{},{}", i, leaf_key_count[i]).unwrap();
+    }
+
+    writeln!(file, "").unwrap();
+    writeln!(file, "parent_segment,keys").unwrap();
+    writeln!(file, "0,{}", parent_segment_count[0]).unwrap();
+    writeln!(file, "1,{}", parent_segment_count[1]).unwrap();
+
+    println!(
+        "[RMI TRAIN] Distribution exported: {} leafs, CSV: rmi_key_distribution.csv",
+        num_leaf_models
+    );
+
     trace!("Evaluating two-layer RMI...");
     let (m_idx, m_err) = last_layer_max_l1s
         .iter().enumerate()
@@ -297,7 +345,7 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
         model_max_log2_error,
         last_layer_max_l1s: final_errors,
         rmi: vec![vec![top_model], leaf_models],
-        models: format!("{},{}", layer1_model, layer2_model),
+        models: format!("{},{}", "two_segment_linear", layer2_model),
         branching_factor: num_leaf_models,
         cache_fix: None,
         build_time: 0
