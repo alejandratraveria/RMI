@@ -51,6 +51,7 @@ fn train_model<T: TrainingKey>(model_type: &str,
         "bradix" => Box::new(BalancedRadixModel::new(data)),
         "histogram" => Box::new(EquidepthHistogramModel::new(data)),
         "two_segment_linear" => Box::new(TwoSegmentLinear::new(data)),
+        "four_segment_linear" => Box::new(FourSegmentLinear::new(data)),
         _ => panic!("Unknown model type: {}", model_type),
     };
 

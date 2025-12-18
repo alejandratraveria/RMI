@@ -16,6 +16,7 @@ mod normal;
 mod radix;
 mod stdlib;
 mod two_segment_linear; 
+mod four_segment_linear;
 mod utils;
 
 pub use balanced_radix::BalancedRadixModel;
@@ -31,6 +32,7 @@ pub use radix::RadixModel;
 pub use radix::RadixTable;
 pub use stdlib::StdFunctions;
 pub use two_segment_linear::TwoSegmentLinear;
+pub use four_segment_linear::FourSegmentLinear;
 
 use std::cmp::Ordering;
 use std::collections::HashSet;
