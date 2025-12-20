@@ -50,10 +50,6 @@ fn build_models_from<T: TrainingKey>(data: &RMITrainingData<T>,
         assert!(target >= last_target);
         
         if target > last_target {
-            // this is the first datapoint for the next leaf model.
-            // train the previous leaf model.
-            
-            // include the first point of the next leaf node to
             let last_item = second_layer_data.last().copied();
             second_layer_data.push((x, y));
             
@@ -61,7 +57,6 @@ fn build_models_from<T: TrainingKey>(data: &RMITrainingData<T>,
             let leaf_model = train_model(model_type, &container);
             leaf_models.push(leaf_model);
             
-            // leave empty models for any we skipped.
             for _skipped_idx in (last_target+1)..target {
                 leaf_models.push(train_model(model_type, &dummy_md));
             }
@@ -69,11 +64,9 @@ fn build_models_from<T: TrainingKey>(data: &RMITrainingData<T>,
 
             second_layer_data = Vec::new();
 
-            // include the last item of this leaf in the next leaf
             if let Some(v) = last_item {
                 second_layer_data.push(v);
             }
-
         }
         
         second_layer_data.push((x, y));
@@ -85,7 +78,7 @@ fn build_models_from<T: TrainingKey>(data: &RMITrainingData<T>,
     let leaf_model = train_model(model_type, &container);
     leaf_models.push(leaf_model);
     assert!(leaf_models.len() <= num_models);
-
+    
     for _skipped_idx in (last_target+1)..(first_model_idx + num_models) as usize {
         leaf_models.push(train_model(model_type, &dummy_md));
     }
@@ -96,16 +89,16 @@ fn build_models_from<T: TrainingKey>(data: &RMITrainingData<T>,
 pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
                                      layer1_model: &str, layer2_model: &str,
                                      num_leaf_models: u64) -> TrainedRMI {
-    validate(&[String::from("four_segment_linear"), String::from(layer2_model)]);
+
+    validate(&[String::from("sixteen_segment_linear"), String::from(layer2_model)]);
 
     let num_rows = md_container.len();
 
-    trace!("Training top-level {} model layer", "four_segment_linear");
+    trace!("Training top-level {} model layer", "sixteen_segment_linear");
     md_container.set_scale(num_leaf_models as f64 / num_rows as f64);
+    
+    let top_model = train_model("sixteen_segment_linear", &md_container);
 
-    let top_model = train_model("four_segment_linear", &md_container);
-
-    // Check monotonicity if in debug mode
     #[cfg(debug_assertions)]
     {
         let mut last_pred = 0;
@@ -113,7 +106,7 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
             let prediction = top_model.predict_to_int(&x);
             debug_assert!(prediction >= last_pred,
                           "Top model {} was non-monotonic on input {:?}",
-                          "four_segment_linear", x);
+                          "sixteen_segment_linear", x);
             last_pred = prediction;
         }
         trace!("Top model was monotonic.");
@@ -123,7 +116,6 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
           layer2_model, num_leaf_models);
     md_container.set_scale(1.0);
 
-    // find a prediction boundary
     let midpoint_model = num_leaf_models / 2;
     let split_idx = md_container.lower_bound_by(|x| {
         let model_idx = top_model.predict_to_int(&x.0.to_model_input());
@@ -131,7 +123,6 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
         return model_target.cmp(&midpoint_model);
     });
 
-    // make sure the split point that we got is valid
     if split_idx > 0 && split_idx < md_container.len() {
         let key_at = top_model.predict_to_int(&md_container.get_key(split_idx)
                                               .to_model_input());
@@ -182,7 +173,6 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
                    lb_corrections.last_key(idx).is_none());
 
         if lb_corrections.last_key(idx).is_none() {
-            // model is empty!
             let upper_bound = lb_corrections.next_index(idx);
             if !leaf_models[idx].set_to_constant_model(upper_bound as u64) {
                 could_not_replace = true;
@@ -194,7 +184,6 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
         warn!("Some empty models could not be replaced with constants, \
                negative lookup performance may be poor.");
     }
-    
     
     trace!("Computing last level errors...");
     let mut last_layer_max_l1s = vec![(0, 0) ; num_leaf_models as usize];
@@ -232,7 +221,6 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
             error_between(pred, first_idx as u64, md_container.len() as u64)
         };
           
-            
         let new_err = *(&[curr_err, upper_error, lower_error]).iter().max().unwrap()
             + lb_corrections.longest_run(leaf_idx);
 
@@ -250,30 +238,59 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
     }
     
     // ======================================================================
-    //  EXPORT: Distribution of keys per L1 leaf and per L0 segment (4 SEGMENTOS)
+    //  EXPORT: Distribution (ACTUALIZADO A 16 SEGMENTOS)
     // ======================================================================
 
-    /*let mut leaf_key_count = vec![0u64; num_leaf_models as usize];
-    let mut parent_segment_count = vec![0u64; 4]; 
+    let mut leaf_key_count = vec![0u64; num_leaf_models as usize];
+    let mut parent_segment_count = vec![0u64; 16]; 
 
-    // Parámetros del modelo padre
     let params = top_model.params();
     let s1 = params[0].as_float();
     let s2 = params[1].as_float();
     let s3 = params[2].as_float();
+    let s4 = params[3].as_float();
+    let s5 = params[4].as_float();
+    let s6 = params[5].as_float();
+    let s7 = params[6].as_float();
+    let s8 = params[7].as_float();
+    let s9 = params[8].as_float();
+    let s10 = params[9].as_float();
+    let s11 = params[10].as_float();
+    let s12 = params[11].as_float();
+    let s13 = params[12].as_float();
+    let s14 = params[13].as_float();
+    let s15 = params[14].as_float();
 
     for (x, _y) in md_container.iter_model_input() {
         let xf = x.as_float();
-
-        // Clasificación en 4 segmentos
-        let parent_id = if xf <= s1 { 
-            0 
-        } else if xf <= s2 { 
-            1 
-        } else if xf <= s3 {
-            2
-        } else { 
-            3 
+        let parent_id = if xf <= s8 {
+            if xf <= s4 {
+                if xf <= s2 {
+                    if xf <= s1 { 0 } else { 1 }
+                } else {
+                    if xf <= s3 { 2 } else { 3 }
+                }
+            } else {
+                if xf <= s6 {
+                    if xf <= s5 { 4 } else { 5 }
+                } else {
+                    if xf <= s7 { 6 } else { 7 }
+                }
+            }
+        } else {
+            if xf <= s12 {
+                if xf <= s10 {
+                    if xf <= s9 { 8 } else { 9 }
+                } else {
+                    if xf <= s11 { 10 } else { 11 }
+                }
+            } else {
+                if xf <= s14 {
+                    if xf <= s13 { 12 } else { 13 }
+                } else {
+                    if xf <= s15 { 14 } else { 15 }
+                }
+            }
         };
         
         parent_segment_count[parent_id] += 1;
@@ -296,15 +313,15 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
 
     writeln!(file, "").unwrap();
     writeln!(file, "parent_segment,keys").unwrap();
-    writeln!(file, "0,{}", parent_segment_count[0]).unwrap();
-    writeln!(file, "1,{}", parent_segment_count[1]).unwrap();
-    writeln!(file, "2,{}", parent_segment_count[2]).unwrap();
-    writeln!(file, "3,{}", parent_segment_count[3]).unwrap();
+    // Iterar hasta 16
+    for i in 0..16 {
+        writeln!(file, "{},{}", i, parent_segment_count[i]).unwrap();
+    }
 
     println!(
-        "[RMI TRAIN] Distribution exported: {} leafs, 4 parent segments. CSV: rmi_key_distribution.csv",
+        "[RMI TRAIN] Distribution exported: {} leafs, 16 parent segments. CSV: rmi_key_distribution.csv",
         num_leaf_models
-    );*/
+    );
 
     trace!("Evaluating two-layer RMI...");
     let (m_idx, m_err) = last_layer_max_l1s
@@ -340,7 +357,7 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
         model_max_log2_error,
         last_layer_max_l1s: final_errors,
         rmi: vec![vec![top_model], leaf_models],
-        models: format!("{},{}", "four_segment_linear", layer2_model), 
+        models: format!("{},{}", "sixteen_segment_linear", layer2_model), // CAMBIO 3: Actualizar nombre
         branching_factor: num_leaf_models,
         cache_fix: None,
         build_time: 0

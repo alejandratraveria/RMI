@@ -52,6 +52,8 @@ fn train_model<T: TrainingKey>(model_type: &str,
         "histogram" => Box::new(EquidepthHistogramModel::new(data)),
         "two_segment_linear" => Box::new(TwoSegmentLinear::new(data)),
         "four_segment_linear" => Box::new(FourSegmentLinear::new(data)),
+        "eight_segment_linear" => Box::new(EightSegmentLinear::new(data)),
+        "sixteen_segment_linear" => Box::new(SixteenSegmentLinear::new(data)),
         _ => panic!("Unknown model type: {}", model_type),
     };
 
@@ -112,7 +114,7 @@ pub fn train<T: TrainingKey>(data: &RMITrainingData<T>,
 
     if model_list.len() == 1 {
         let mut res = two_layer::train_two_layer(&mut data.soft_copy(), &model_list[0],
-                                             &last_model, branch_factor);
+                                                &last_model, branch_factor);
         let build_time = SystemTime::now()
             .duration_since(start_time)
             .map(|d| d.as_nanos())
