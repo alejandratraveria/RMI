@@ -257,7 +257,7 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
     // ======================================================================
 
     // 1) Preparar contadores
-    /*let mut leaf_key_count = vec![0u64; num_leaf_models as usize];
+    let mut leaf_key_count = vec![0u64; num_leaf_models as usize];
     let mut parent_segment_count = vec![0u64; 2]; // 0 = left, 1 = right
 
     // Parámetros del modelo padre (TwoSegmentLinear)
@@ -298,7 +298,7 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
     println!(
         "[RMI TRAIN] Distribution exported: {} leafs, CSV: rmi_key_distribution.csv",
         num_leaf_models
-    );*/
+    );
 
     trace!("Evaluating two-layer RMI...");
     let (m_idx, m_err) = last_layer_max_l1s

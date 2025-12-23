@@ -43,6 +43,7 @@ impl EightSegmentLinear {
             ys.push(offset as f64);
         }
 
+        // Calcular índices de corte
         let mut idxs = [0usize; 7];
         for k in 1..=7 {
             let raw_idx = (n as f64 * (k as f64 / 8.0)) as usize;
@@ -61,6 +62,7 @@ impl EightSegmentLinear {
             let slope;
             let intercept;
 
+            // Determinar rango de datos
             let (next_start_idx, split_val_opt) = if k < 7 {
                 let end_idx = idxs[k];
                 (end_idx, Some(xs[end_idx]))
@@ -68,15 +70,18 @@ impl EightSegmentLinear {
                 (n, None) 
             };
 
+            // === LÓGICA MODIFICADA ===
             if k < 7 {
-                // Segmentos 1 a 7: REGRESIÓN
+                // Segmentos 0 a 6: REGRESIÓN (Mínimos cuadrados anclados)
                 let segment_xs = &xs[start_idx..=next_start_idx];
                 let segment_ys = &ys[start_idx..=next_start_idx];
                 
                 slope = EightSegmentLinear::fit_line_through_point(segment_xs, segment_ys, anchor_x, anchor_y);
                 intercept = anchor_y - slope * anchor_x;
             } else {
-                // Segmento 8: INTERPOLACIÓN LINEAL
+                // Segmento 7 (Último): INTERPOLACIÓN LINEAL
+                // Conecta el punto anterior con el ÚLTIMO dato real (xs[n-1], ys[n-1]).
+                // Esto garantiza que la predicción máxima sea exactamente N-1.
                 let x_last = xs[n - 1];
                 let y_last = ys[n - 1];
 
@@ -92,10 +97,8 @@ impl EightSegmentLinear {
             slopes[k] = slope;
             intercepts[k] = intercept;
 
-            // Punto de anclaje para el siguiente segmento
             if let Some(split_val) = split_val_opt {
                 splits[k] = split_val; 
-
                 anchor_x = split_val;
                 anchor_y = slope * split_val + intercept; 
                 start_idx = next_start_idx;
@@ -137,7 +140,7 @@ inline double eight_segment_linear(
     double b1, double b2, double b3, double b4, double b5, double b6, double b7, double b8,
     double inp) {
     
-    // Búsqueda binaria desenrollada (3 niveles) para 8 hojas
+    // Búsqueda binaria desenrollada
     if (inp <= s4) {
         if (inp <= s2) {
             if (inp <= s1) return std::fma(m1, inp, b1);
