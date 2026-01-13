@@ -50,10 +50,6 @@ fn build_models_from<T: TrainingKey>(data: &RMITrainingData<T>,
         assert!(target >= last_target);
         
         if target > last_target {
-            // this is the first datapoint for the next leaf model.
-            // train the previous leaf model.
-            
-            // include the first point of the next leaf node to
             let last_item = second_layer_data.last().copied();
             second_layer_data.push((x, y));
             
@@ -61,15 +57,13 @@ fn build_models_from<T: TrainingKey>(data: &RMITrainingData<T>,
             let leaf_model = train_model(model_type, &container);
             leaf_models.push(leaf_model);
             
-            // leave empty models for any we skipped.
             for _skipped_idx in (last_target+1)..target {
                 leaf_models.push(train_model(model_type, &dummy_md));
             }
             assert_eq!(leaf_models.len() + first_model_idx, target);
 
             second_layer_data = Vec::new();
-
-            // include the last item of this leaf in the next leaf
+            
             if let Some(v) = last_item {
                 second_layer_data.push(v);
             }

@@ -205,13 +205,6 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
         last_layer_max_l1s[target] = (cur_val.0 + 1, u64::max(err, cur_val.1));
     }    
 
-    // for lower bound searches, we need to make sure that:
-    //   (1) a query for the first key in the next leaf minus one 
-    //       includes the key in the next leaf. (upper error)
-    //   (2) a query for the last key in the previous leaf plus one
-    //       includes the first key after the previous leaf (lower error)
-    //       (normally, the first key after the previous leaf is the first
-    //        key in this leaf, but not in the case where this leaf has no keys)
     let mut large_corrections = 0;
     for leaf_idx in 0..num_leaf_models as usize {
         let curr_err = last_layer_max_l1s[leaf_idx].1;
@@ -256,29 +249,22 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
     //  EXPORT: Distribution of keys per L1 leaf and per L0 segment
     // ======================================================================
 
-    // 1) Preparar contadores
     let mut leaf_key_count = vec![0u64; num_leaf_models as usize];
-    let mut parent_segment_count = vec![0u64; 2]; // 0 = left, 1 = right
-
-    // Parámetros del modelo padre (TwoSegmentLinear)
+    let mut parent_segment_count = vec![0u64; 2]; 
     let params = top_model.params();
     let split_x = params[0].as_float();
 
-    // 2) Recorrer todas las keys para contar
     for (x, _y) in md_container.iter_model_input() {
         let xf = x.as_float();
 
-        // --- detectar segmento del L0 ---
         let parent_id = if xf <= split_x { 0 } else { 1 };
         parent_segment_count[parent_id] += 1;
 
-        // --- predecir hoja exacta igual que RMI ---
         let leaf_idx = top_model.predict_to_int(&x);
         let leaf_idx = u64::min(num_leaf_models - 1, leaf_idx) as usize;
         leaf_key_count[leaf_idx] += 1;
     }
 
-    // 3) Exportar a CSV
     use std::fs::File;
     use std::io::Write;
 

@@ -98,7 +98,7 @@ pub fn train_two_layer<T: TrainingKey>(md_container: &mut RMITrainingData<T>,
 
     let num_rows = md_container.len();
 
-    trace!("Training top-level {} model layer", layer1_model);
+    trace!("Training top-level {} model layer!", layer1_model);
     md_container.set_scale(num_leaf_models as f64 / num_rows as f64);
     let top_model = train_model(layer1_model, &md_container);
 
